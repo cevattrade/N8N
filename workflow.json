@@ -1,0 +1,266 @@
+{
+  "name": "CNC Machine Article Aggregator",
+  "nodes": [
+    {
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {
+              "hour": 10
+            }
+          ]
+        }
+      },
+      "name": "Schedule",
+      "type": "n8n-nodes-base.schedule",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://serpapi.com/search.json",
+        "options": {},
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google_scholar"
+            },
+            {
+              "name": "q",
+              "value": "CNC machines"
+            },
+            {
+              "name": "api_key",
+              "value": "{{ $credentials.SERPAPI_API_KEY.data.api_key }}"
+            },
+            {
+              "name": "num",
+              "value": 10
+            }
+          ]
+        }
+      },
+      "name": "Get Google Scholar Articles",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gpt-3.5-turbo",
+        "jsonOutput": true,
+        "messages": {
+          "message": [
+            {
+              "message": "Article Title: \"{{ $json.title }}\"\\nArticle Link: \"{{ $json.link }}\"\\nArticle Snippet: \"{{ $json.snippet }}\"\\n\\nBased on the article information above, please generate the following content in a single JSON object. Do not include any text outside of the JSON object itself.\\n\\nThe JSON object should have these exact keys:\\n- \"summary\": A concise, one-paragraph summary of the article's main points in Persian.\\n- \"linkedin_post\": A professional post for LinkedIn in Persian, starting with a hook, including the summary, mentioning the importance of the topic for professionals in the manufacturing and CNC industry, and ending with 3-5 relevant hashtags like #CNC #ماشینکاری #صنعت #تکنولوژی #اتوماسیون.\\n- \"facebook_post\": An engaging and slightly more casual post for Facebook in Persian. It should ask a question to encourage discussion and include the article link. Use 2-3 relevant hashtags.\\n- \"telegram_post\": A short, direct message for a Telegram channel in Persian. It should include the article title, the link, and a one-sentence teaser.\\n\\n"
+            }
+          ]
+        }
+      },
+      "name": "Generate Content with AI",
+      "type": "n8n-nodes-base.openAiChat",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "={{ $credentials.OPENAI_API_KEY.id }}",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "={{ $env.SPREADSHEET_ID }}",
+        "sheetName": "={{ $env.SHEET_NAME }}",
+        "columns": {
+          "column": [
+            {
+              "columnName": "Title",
+              "columnValue": "={{ $node[\\\"Split Out Articles\\\"].json.title }}"
+            },
+            {
+              "columnName": "Link",
+              "columnValue": "={{ $node[\\\"Split Out Articles\\\"].json.link }}"
+            },
+            {
+              "columnName": "Summary",
+              "columnValue": "={{ JSON.parse($node[\"Generate Content with AI\"].json.choices[0].message.content).summary }}"
+            },
+            {
+              "columnName": "LinkedIn Post",
+              "columnValue": "={{ JSON.parse($node[\"Generate Content with AI\"].json.choices[0].message.content).linkedin_post }}"
+            },
+            {
+              "columnName": "Facebook Post",
+              "columnValue": "={{ JSON.parse($node[\"Generate Content with AI\"].json.choices[0].message.content).facebook_post }}"
+            },
+            {
+              "columnName": "Telegram Post",
+              "columnValue": "={{ JSON.parse($node[\"Generate Content with AI\"].json.choices[0].message.content).telegram_post }}"
+            }
+          ]
+        }
+      },
+      "name": "Save to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        900,
+        300
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "={{ $credentials.GOOGLE_API_KEY.id }}",
+          "name": "Google account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "={{ JSON.parse($node[\"Generate Content with AI\"].json.choices[0].message.content).linkedin_post }}"
+      },
+      "name": "Post to LinkedIn",
+      "type": "n8n-nodes-base.linkedIn",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        100
+      ],
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "={{ $credentials.LINKEDIN_API.id }}",
+          "name": "LinkedIn account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ JSON.parse($node[\"Generate Content with AI\"].json.choices[0].message.content).telegram_post }}"
+      },
+      "name": "Post to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        300
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "={{ $credentials.TELEGRAM_BOT_API.id }}",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pageId": "={{ $env.FACEBOOK_PAGE_ID }}",
+        "message": "={{ JSON.parse($node[\"Generate Content with AI\"].json.choices[0].message.content).facebook_post }}"
+      },
+      "name": "Post to Facebook",
+      "type": "n8n-nodes-base.facebook",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        500
+      ],
+      "credentials": {
+        "facebookOAuth2Api": {
+          "id": "={{ $credentials.FACEBOOK_API.id }}",
+          "name": "Facebook account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "splitOutItems",
+        "fieldToSplitOut": "={{ $json.organic_results }}"
+      },
+      "name": "Split Out Articles",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 2,
+      "position": [
+        570,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Get Google Scholar Articles",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Get Google Scholar Articles": {
+      "main": [
+        [
+          {
+            "node": "Split Out Articles",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Generate Content with AI": {
+      "main": [
+        [
+          {
+            "node": "Save to Google Sheets",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Save to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Post to LinkedIn",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "Post to Telegram",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "Post to Facebook",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Split Out Articles": {
+      "main": [
+        [
+          {
+            "node": "Generate Content with AI",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "id": "1"
+}
